@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>标记重复文件</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+        <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+        <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+        <path d="M14 17.5h7M17.5 14v7"></path>
+      </svg>
+    </div>
+    <div>
+      <h1>标记重复文件</h1>
+      <p>按文件内容找出重复项 · 默认每组保留 1 个 · 一键移入回收站</p>
+    </div>
+  </div>
+  <button id="btn-exit" class="btn btn-ghost btn-sm" type="button" title="关闭本地服务">退出工具</button>
+</header>
+
+<main class="container">
+  <!-- 扫描区 -->
+  <section class="card scan-card">
+    <div class="scan-row">
+      <label class="field-label" for="dir-input">扫描目录</label>
+      <div class="input-group">
+        <input id="dir-input" type="text" placeholder="输入或选择要检查的目录，例如 D:\资料" autocomplete="off" spellcheck="false">
+        <button id="btn-browse" class="btn btn-secondary" type="button">浏览…</button>
+        <button id="btn-scan" class="btn btn-primary" type="button">开始扫描</button>
+      </div>
+    </div>
+    <div id="progress-wrap" class="progress-wrap hidden">
+      <div class="progress-head">
+        <span id="progress-text">正在扫描…</span>
+        <button id="btn-cancel" class="link-btn" type="button">取消扫描</button>
+      </div>
+      <div class="progress-track"><div id="progress-bar" class="progress-bar"></div></div>
+    </div>
+    <div id="scan-hint" class="hint">仅在本机运行，文件不会被上传。按文件大小预筛，再用 SHA-256 校验内容，结果准确。</div>
+  </section>
+
+  <!-- 统计区 -->
+  <section class="stats" id="stats">
+    <div class="stat"><div class="stat-value" id="stat-files">—</div><div class="stat-label">已扫描文件</div></div>
+    <div class="stat"><div class="stat-value" id="stat-groups">—</div><div class="stat-label">重复文件组</div></div>
+    <div class="stat"><div class="stat-value accent" id="stat-checked">—</div><div class="stat-label">已勾选待处理</div></div>
+    <div class="stat"><div class="stat-value success" id="stat-space">—</div><div class="stat-label">勾选可释放空间</div></div>
+  </section>
+
+  <!-- 结果区 -->
+  <section id="result-section" class="hidden">
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <h2>重复文件列表</h2>
+        <span id="result-summary" class="muted"></span>
+      </div>
+      <div class="toolbar-right">
+        <input id="search-input" type="text" class="search-input" placeholder="筛选文件名 / 路径…" autocomplete="off">
+        <button id="btn-expand" class="btn btn-ghost btn-sm" type="button">折叠全部</button>
+        <button id="btn-reset" class="btn btn-ghost btn-sm" type="button" title="每组保留排序第一个文件，其余勾选">恢复默认勾选</button>
+        <button id="btn-uncheck-all" class="btn btn-ghost btn-sm" type="button" title="取消所有文件的勾选，全部保留">全部取消勾选</button>
+      </div>
+    </div>
+
+    <div id="warn-bar" class="warn-bar hidden"></div>
+    <div id="group-list" class="group-list"></div>
+    <div id="empty-result" class="empty hidden"></div>
+  </section>
+</main>
+
+<!-- 底部操作栏 -->
+<footer id="action-bar" class="action-bar hidden">
+  <div class="action-info">
+    <span>已勾选 <strong id="footer-count">0</strong> 个文件</span>
+    <span class="sep">·</span>
+    <span>合计 <strong id="footer-size">0 B</strong></span>
+    <span class="tip">文件将移入 Windows 回收站，可随时还原</span>
+  </div>
+  <button id="btn-recycle" class="btn btn-danger" type="button">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"></path>
+    </svg>
+    将已勾选的文件移动至回收站
+  </button>
+</footer>
+
+<!-- 目录浏览弹窗 -->
+<div id="browse-modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box browse-box">
+    <div class="modal-head">
+      <h3>选择扫描目录</h3>
+      <button class="icon-close" type="button" data-close="browse-modal">✕</button>
+    </div>
+    <div class="path-input-row">
+      <input id="browse-path" type="text" placeholder="输入完整路径后按回车" spellcheck="false">
+      <button id="browse-go" class="btn btn-secondary btn-sm" type="button">前往</button>
+    </div>
+    <div id="browse-crumb" class="crumb"></div>
+    <div id="browse-list" class="browse-list"></div>
+    <div class="modal-foot">
+      <span id="browse-selected" class="muted"></span>
+      <div>
+        <button class="btn btn-ghost" type="button" data-close="browse-modal">取消</button>
+        <button id="browse-confirm" class="btn btn-primary" type="button">选择此目录</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 删除确认弹窗 -->
+<div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>确认移入回收站</h3>
+      <button class="icon-close" type="button" data-close="confirm-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <p>即将把 <strong id="confirm-count">0</strong> 个已勾选文件（合计 <strong id="confirm-size">0 B</strong>）移动至 <strong>Windows 回收站</strong>。</p>
+      <p class="muted">移入回收站后不会彻底删除，可在回收站中还原。</p>
+      <div id="confirm-full-groups" class="confirm-warn hidden"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" type="button" data-close="confirm-modal">再想想</button>
+      <button id="btn-confirm-recycle" class="btn btn-danger" type="button">确认移动至回收站</button>
+    </div>
+  </div>
+</div>
+
+<!-- 结果弹窗 -->
+<div id="done-modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>处理结果</h3>
+      <button class="icon-close" type="button" data-close="done-modal">✕</button>
+    </div>
+    <div class="modal-body" id="done-body"></div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" type="button" data-close="done-modal">知道了</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/app.js"></script>
+</body>
+</html>
